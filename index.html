@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Motorola Fix Beeper</title>
+    <!-- 引入复古像素字体 -->
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #2c2c2c;
+            --machine-color: #4a4a4a;
+            --accent-color: #ff4757;
+            --pager-screen: #9ea792; /* 复古液晶屏颜色 */
+            --pager-text: #222;
+            --paper-white: #f4f4f0;
+            --font-main: 'VT323', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            background-image: radial-gradient(#333 1px, transparent 1px);
+            background-size: 20px 20px;
+            overflow: hidden; /* 防止拖动时页面滚动 */
+            font-family: var(--font-main);
+        }
+
+        /* --- 工作区 (放置卡片的区域) --- */
+        #workspace {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* --- 打字机/输入控制台 --- */
+        #console-wrapper {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90%;
+            max-width: 500px;
+            z-index: 100; /* 始终在最上层 */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none; /* 让背后的卡片可以被点击，除了自身的交互区域 */
+        }
+
+        .machine-body {
+            pointer-events: auto;
+            background: var(--machine-color);
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5), inset 0 2px 5px rgba(255,255,255,0.1);
+            border-bottom: 8px solid #333;
+            width: 100%;
+            text-align: center;
+            position: relative;
+        }
+
+        .brand-logo {
+            color: #aaa;
+            font-size: 1.2rem;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            border-bottom: 2px solid #555;
+            display: inline-block;
+            padding-bottom: 2px;
+        }
+
+        .input-screen {
+            background: #000;
+            border: 4px solid #666;
+            border-radius: 5px;
+            padding: 10px;
+            margin-bottom: 15px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+        }
+
+        textarea {
+            width: 100%;
+            height: 60px;
+            background: transparent;
+            border: none;
+            color: #33ff00; /* 复古终端绿 */
+            font-family: var(--font-main);
+            font-size: 1.5rem;
+            resize: none;
+            outline: none;
+            text-shadow: 0 0 5px rgba(51, 255, 0, 0.5);
+        }
+
+        textarea::placeholder {
+            color: rgba(51, 255, 0, 0.3);
+        }
+
+        .action-btn {
+            background: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-family: var(--font-main);
+            font-size: 1.5rem;
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #c0392b;
+            transition: all 0.1s;
+            text-transform: uppercase;
+        }
+
+        .action-btn:active {
+            transform: translateY(5px);
+            box-shadow: 0 0 0 #c0392b;
+        }
+
+        .action-btn:disabled {
+            background: #555;
+            box-shadow: 0 5px 0 #333;
+            cursor: not-allowed;
+        }
+
+        /* --- 生成的卡片样式 --- */
+        .paper-card {
+            position: absolute;
+            background: var(--paper-white);
+            color: #222;
+            padding: 20px;
+            width: 280px;
+            min-height: 120px;
+            font-size: 1.4rem;
+            font-family: 'Courier New', Courier, monospace; /* 模拟打印机字体 */
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.2);
+            cursor: grab;
+            z-index: 10;
+            transform: rotate(-2deg); /* 稍微倾斜增加自然感 */
+            transition: transform 0.1s, box-shadow 0.1s;
+            
+            /* 模拟纸张纹理 */
+            background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23000000' fill-opacity='0.03'%3E%3Cpath d='M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM12 86c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm28-65c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm23-11c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-6 60c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm29 22c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zM32 63c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm57-13c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-9-21c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM60 91c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM35 41c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM12 60c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2z'/%3E%3C/g%3E%3C/svg%3E");
+        }
+        
+        .paper-card.active {
+            cursor: grabbing;
+            box-shadow: 5px 15px 30px rgba(0,0,0,0.3);
+            z-index: 1000; /* 拖拽时置顶 */
+            transform: scale(1.05) rotate(0deg);
+        }
+
+        /* 模拟打孔纸边缘 */
+        .paper-card::before {
+            content: '';
+            position: absolute;
+            left: -10px;
+            top: 0;
+            height: 100%;
+            width: 10px;
+            background: radial-gradient(circle, transparent 2px, var(--paper-white) 3px);
+            background-size: 100% 15px;
+        }
+        .paper-card::after {
+            content: '';
+            position: absolute;
+            right: -10px;
+            top: 0;
+            height: 100%;
+            width: 10px;
+            background: radial-gradient(circle, transparent 2px, var(--paper-white) 3px);
+            background-size: 100% 15px;
+        }
+
+        /* 打印光标效果 */
+        .typing-cursor::after {
+            content: '█';
+            animation: blink 1s step-end infinite;
+            margin-left: 2px;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        /* 打印时的出纸动画 */
+        @keyframes eject {
+            0% { transform: translateY(-50px) scale(0.8); opacity: 0; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        .card-header {
+            font-size: 0.8rem;
+            border-bottom: 1px dashed #999;
+            margin-bottom: 10px;
+            padding-bottom: 5px;
+            display: flex;
+            justify-content: space-between;
+            color: #666;
+        }
+
+        .card-content {
+            line-height: 1.4;
+            white-space: pre-wrap; /* 保留换行 */
+            word-break: break-all;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- 拖拽区域 -->
+    <div id="workspace"></div>
+
+    <!-- 中央打字机控制台 -->
+    <div id="console-wrapper">
+        <div class="machine-body">
+            <div class="brand-logo">Motorola Fix Beeper</div>
+            <div class="input-screen">
+                <textarea id="input-text" placeholder="INPUT MESSAGE..."></textarea>
+            </div>
+            <button class="action-btn" id="print-btn">PRINT CARD</button>
+        </div>
+    </div>
+
+    <script>
+        const printBtn = document.getElementById('print-btn');
+        const inputText = document.getElementById('input-text');
+        const workspace = document.getElementById('workspace');
+
+        // 打字音效模拟（可选）
+        // const typeSound = new Audio('path_to_sound.mp3');
+
+        printBtn.addEventListener('click', () => {
+            const text = inputText.value.trim();
+            if (!text) return;
+
+            createCard(text);
+            inputText.value = ''; // 清空输入
+        });
+
+        function createCard(text) {
+            // 1. 创建卡片DOM
+            const card = document.createElement('div');
+            card.classList.add('paper-card');
+            
+            // 获取屏幕中心位置，用于初始生成
+            const startX = window.innerWidth / 2 - 140; // 140是宽度的一半
+            const startY = window.innerHeight / 2 + 100; // 在打字机下方一点
+
+            card.style.left = startX + 'px';
+            card.style.top = startY + 'px';
+
+            // 生成时间戳
+            const now = new Date();
+            const timeString = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+
+            card.innerHTML = `
+                <div class="card-header">
+                    <span>MSG-ID:${Math.floor(Math.random()*1000)}</span>
+                    <span>${timeString}</span>
+                </div>
+                <div class="card-content typing-cursor"></div>
+            `;
+
+            workspace.appendChild(card);
+
+            // 禁用按钮防止重复点击
+            printBtn.disabled = true;
+            printBtn.textContent = "PRINTING...";
+
+            // 2. 执行打字动画
+            const contentEl = card.querySelector('.card-content');
+            let i = 0;
+            const speed = 50; // 打字速度 ms
+
+            function typeLoop() {
+                if (i < text.length) {
+                    contentEl.textContent += text.charAt(i);
+                    i++;
+                    // if (typeSound) typeSound.play(); 
+                    setTimeout(typeLoop, speed);
+                } else {
+                    // 打字完成
+                    contentEl.classList.remove('typing-cursor');
+                    printBtn.disabled = false;
+                    printBtn.textContent = "PRINT CARD";
+                    
+                    // 启用拖拽
+                    makeDraggable(card);
+                }
+            }
+
+            // 简单的出场动画后开始打字
+            card.style.animation = 'eject 0.5s ease-out forwards';
+            setTimeout(typeLoop, 600);
+        }
+
+        // --- 拖拽逻辑 (适配移动端和PC端) ---
+        function makeDraggable(el) {
+            let isDragging = false;
+            let startX, startY, initialLeft, initialTop;
+
+            // 获取坐标的辅助函数 (兼容 Touch 和 Mouse)
+            const getClientCoords = (e) => {
+                if (e.touches && e.touches.length > 0) {
+                    return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }
+                return { x: e.clientX, y: e.clientY };
+            };
+
+            const onDown = (e) => {
+                // 如果是鼠标点击且不是左键，忽略
+                if (e.type === 'mousedown' && e.button !== 0) return;
+
+                isDragging = true;
+                el.classList.add('active');
+                
+                const coords = getClientCoords(e);
+                startX = coords.x;
+                startY = coords.y;
+
+                initialLeft = el.offsetLeft;
+                initialTop = el.offsetTop;
+
+                // 将卡片置顶
+                workspace.appendChild(el); 
+            };
+
+            const onMove = (e) => {
+                if (!isDragging) return;
+                e.preventDefault(); // 防止移动端滚动页面
+
+                const coords = getClientCoords(e);
+                const deltaX = coords.x - startX;
+                const deltaY = coords.y - startY;
+
+                el.style.left = `${initialLeft + deltaX}px`;
+                el.style.top = `${initialTop + deltaY}px`;
+            };
+
+            const onUp = () => {
+                if (isDragging) {
+                    isDragging = false;
+                    el.classList.remove('active');
+                    
+                    // 添加一个随机旋转角度，增加放置的自然感
+                    const randomRotate = Math.random() * 10 - 5; // -5deg to 5deg
+                    el.style.transform = `rotate(${randomRotate}deg)`;
+                }
+            };
+
+            // Mouse Events
+            el.addEventListener('mousedown', onDown);
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+
+            // Touch Events (passive: false 用于允许 preventDefault)
+            el.addEventListener('touchstart', onDown, { passive: false });
+            window.addEventListener('touchmove', onMove, { passive: false });
+            window.addEventListener('touchend', onUp);
+        }
+    </script>
+</body>
+</html>
